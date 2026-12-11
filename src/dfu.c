@@ -15,11 +15,13 @@ _Static_assert((int)DFUC_ERR_FIRMWARE == (int)DFU_STATUS_ERR_FIRMWARE && (int)DF
                "status codes");
 
 static absolute_time_t last_request;
+static bool last_failed;  // the last download or manifest ended in an error
 static int store_image(const uint8_t *img) { return store_put(img, SLG_IMAGE_SIZE); }
 static const dfuc_ops_t ops = {fpga_configure, store_image, store_get};
 
 void dfu_init(void) { dfuc_init(&ops); }
 bool dfu_busy(void) { return dfuc_active(); }
+bool dfu_failed(void) { return last_failed; }
 
 void dfu_task(void)
 {
@@ -36,13 +38,17 @@ uint32_t tud_dfu_get_timeout_cb(uint8_t alt, uint8_t state)
 void tud_dfu_download_cb(uint8_t alt, uint16_t block_num, uint8_t const *data, uint16_t length)
 {
     last_request = get_absolute_time();
-    tud_dfu_finish_flashing(dfuc_download(alt, block_num, data, length));
+    uint8_t st = dfuc_download(alt, block_num, data, length);
+    if (st != DFUC_OK) last_failed = true;
+    tud_dfu_finish_flashing(st);
 }
 
 void tud_dfu_manifest_cb(uint8_t alt)
 {
     last_request = get_absolute_time();
-    tud_dfu_finish_flashing(dfuc_manifest(alt));
+    uint8_t st = dfuc_manifest(alt);
+    last_failed = (st != DFUC_OK);  // a completed download clears an earlier failure
+    tud_dfu_finish_flashing(st);
 }
 
 uint16_t tud_dfu_upload_cb(uint8_t alt, uint16_t block_num, uint8_t *data, uint16_t length)

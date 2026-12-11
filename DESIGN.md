@@ -64,3 +64,10 @@ R8: F_GPIO17-GPIO15, both fitted) agrees with the docs table.
 Reset interface (picotool reboot -f -u), 1200-baud touch on either CDC port, and `BOOT_FALLBACK` (watchdog: if USB has not enumerated in
 5 s the next boot goes to BOOTSEL; turn OFF for standalone use). Store region 0x100000-0x10FFFF is clear of the firmware (<64 KB) and of the
 Arduino-Pico LittleFS at the top of a 2 MB part; MicroPython's filesystem would overlap it.
+
+## Upstream sync (zapta/pico2-ice-usb-dfu up to debddfc, 2026-12-11)
+Base of this port: upstream 416b45e (initial). Applied: CI actions checkout/upload-artifact v7 (7b7a135). Already present independently:
+tusb_init root port and literal DFU alt count (7adba51). Adapted: failed-download indication on the single MCU LED (e329bd3; three short
+flashes + pause until a download completes). Not applicable: flash CS timing (b4f5b3a; store uses the SDK flash routines, no bit-banged CS),
+12 MHz clock/CDONE (ad8df34), USB interface order/names/manufacturer (c839fda, 454e761, 5038497; we keep 1209:0001, CDC0 = UART0, CDC1 = UART1),
+Logix examples, README text (b33f8e2, 1ec0706, debddfc).

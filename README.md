@@ -1,14 +1,14 @@
 # shrike-usb-dfu
 
 USB firmware for the Vicharak **Shrike Lite** (RP2040 + Renesas ForgeFPGA SLG47910), modelled on
-[zapta/pico2-ice-usb-dfu](https://github.com/zapta/pico2-ice-usb-dfu) (MIT OR Apache-2.0; see NOTICE). One USB device:
+[zapta/pico2-ice-usb-dfu](https://github.com/zapta/pico2-ice-usb-dfu) (MIT OR Apache-2.0; see NOTICE; synced with upstream up to debddfc). One USB device:
 
 - **DFU** (`dfu-util`): alt 0 `Flash` stores the 46,408-byte bitstream in the RP2040's flash and configures the FPGA from it
   at every boot (upload reads it back); alt 1 `CRAM` configures the FPGA only (lost at power-off).
 - **Two serial ports** bridged to FPGA pins (UART0: FPGA GPIO6 RX / GPIO4 TX, hardware uart0; UART1: FPGA GPIO17 RX / GPIO3 TX (RP GPIO15 / GPIO2), PIO UART, 8N1; CMake `-DCDC1_RX_PIN=<2|3|14>`, 14 = the old FPGA GPIO18 -> RP GPIO14 net that never drives).
   Pins stay inputs until the FPGA is configured and the host opens the port (DTR).
 - 1200 baud on either port, or `picotool reboot -u -f` (vendor reset interface), restarts into BOOTSEL.
-- MCU LED (GPIO4): fast blink = FPGA not configured, slow = configured, solid = DFU session.
+- MCU LED (GPIO4): fast blink = FPGA not configured, slow = configured, solid = DFU session, three short flashes + pause = the last download failed (until one succeeds).
 
 The FPGA's OTP is never programmed: only the SPI configuration image goes out. No MCU clock exists for the FPGA (internal 50 MHz oscillator).
 Design notes and pin tables: [DESIGN.md](DESIGN.md). USB id **1209:0001 is the pid.codes test PID**: get a real PID before releasing.

@@ -116,6 +116,11 @@ static void led_task(void)
     static absolute_time_t next;
     static bool on;
     if (dfu_busy()) { gpio_put(BOARD_LED_PIN, 1); return; }
+    if (dfu_failed()) {  // three short flashes, then a pause (adapted from the pico2-ice status LED's red = failed download)
+        uint32_t t = (to_ms_since_boot(get_absolute_time()) % 1500);
+        gpio_put(BOARD_LED_PIN, t < 450 && (t % 150) < 75);
+        return;
+    }
     if (!time_reached(next)) return;
     on = !on;
     gpio_put(BOARD_LED_PIN, on);

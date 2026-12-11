@@ -1,7 +1,8 @@
 shrike-usb-dfu: MIT OR Apache-2.0 (LICENSE-MIT, LICENSE-APACHE).
 
 Adapted from zapta/pico2-ice-usb-dfu (https://github.com/zapta/pico2-ice-usb-dfu),
-Copyright (c) 2026 The pico2-ice-usb-dfu contributors, MIT OR Apache-2.0:
+Copyright (c) 2026 The pico2-ice-usb-dfu contributors, MIT OR Apache-2.0
+(synced up to upstream commit debddfc, 2026-12-10; applicable changes only, see DESIGN.md):
   src/usb_descriptors.c  (device/config/BOS/MS OS 2.0 descriptors; ids, strings, GUID changed)
   src/uart_bridge.c      (ring buffer, CDC line coding, 1200-baud BOOTSEL; UART1 is a new PIO port)
   src/dfu.c, src/dfu_core.c  (session structure; the logic is new)
