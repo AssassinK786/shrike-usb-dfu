@@ -1,0 +1,10 @@
+# Shrike Lite: UART echo on both bridged ports (names are the FPGA side).
+set_clk clk W0
+set_io  clk_en  0 25
+set_io  rx0     GPIO6    # RP2040 GPIO0 (uart0 TX) -> FPGA input
+set_io  tx0     GPIO4    # FPGA output -> RP2040 GPIO1 (uart0 RX)
+set_io  rx1     GPIO17   # RP2040 GPIO15 (PIO TX) -> FPGA input
+set_io  tx1     GPIO18   # FPGA output -> RP2040 GPIO14 (PIO RX)
+set_io  LED     GPIO16
+set_io  f3      GPIO3
+set_io  f5      GPIO5

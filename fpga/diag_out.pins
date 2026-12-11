@@ -1,0 +1,6 @@
+# Bring-up diagnostic 2: both FPGA GPIO17 and GPIO18 as outputs (RP2040 GPIO15 / GPIO14 listen).
+set_clk clk W0
+set_io  clk_en  0 25
+set_io  a17     GPIO17
+set_io  a18     GPIO18
+set_io  LED     GPIO16

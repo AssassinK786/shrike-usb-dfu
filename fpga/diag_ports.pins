@@ -1,0 +1,7 @@
+# Bring-up diagnostic for the FPGA GPIO17/GPIO18 net pair (RP2040 GPIO15/GPIO14).
+set_clk clk W0
+set_io  clk_en  0 25
+set_io  rx1     GPIO17    # RP2040 GPIO15 (PIO TX)
+set_io  tx1     GPIO18    # RP2040 GPIO14 (PIO RX)
+set_io  tx0     GPIO4     # RP2040 GPIO1 (uart0 RX = CDC0)
+set_io  LED     GPIO16

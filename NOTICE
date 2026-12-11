@@ -1,0 +1,11 @@
+shrike-usb-dfu: MIT OR Apache-2.0 (LICENSE-MIT, LICENSE-APACHE).
+
+Adapted from zapta/pico2-ice-usb-dfu (https://github.com/zapta/pico2-ice-usb-dfu),
+Copyright (c) 2026 The pico2-ice-usb-dfu contributors, MIT OR Apache-2.0:
+  src/usb_descriptors.c  (device/config/BOS/MS OS 2.0 descriptors; ids, strings, GUID changed)
+  src/uart_bridge.c      (ring buffer, CDC line coding, 1200-baud BOOTSEL; UART1 is a new PIO port)
+  src/dfu.c, src/dfu_core.c  (session structure; the logic is new)
+  src/tusb_config.h, CMakeLists.txt, scripts/build.sh  (structure)
+src/fpga_uart.pio follows the structure of the uart_tx/uart_rx programs of
+raspberrypi/pico-examples (BSD-3-Clause, Copyright (c) 2020 Raspberry Pi (Trading) Ltd.).
+Build-time: pico-sdk (BSD-3-Clause) and TinyUSB (MIT), fetched by scripts/build.sh.

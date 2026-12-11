@@ -1,0 +1,11 @@
+*.bin
+*.uf2
+__pycache__/
+backup/
+build*/
+build/
+build_loop/
+build_probe/
+build_test/
+fpga/build/
+COMMANDS.md

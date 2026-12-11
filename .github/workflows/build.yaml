@@ -1,0 +1,14 @@
+# Host tests + firmware build. (Adapted from the structure of zapta/pico2-ice-usb-dfu's workflow; no releases.)
+name: build
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: carlosperate/arm-none-eabi-gcc-action@v1
+        with: { release: "14.2.Rel1" }
+      - run: PICO_DIR=$RUNNER_TEMP/pico scripts/build.sh ci
+      - uses: actions/upload-artifact@v4
+        with: { name: shrike-usb-dfu-uf2, path: build/shrike-usb-dfu.uf2 }

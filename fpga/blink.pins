@@ -1,0 +1,12 @@
+# Pin assignments for the blink example: the Vicharak Shrike Lite.
+#
+#   set_clk <port> <input>    a clock input: W0 the 50 MHz on-chip oscillator,
+#                             W1 the PLL, N0, N1, E0 (logic as clock)
+#   set_io  <port> GPIO<n>    a GPIO pad (GPIO0-18, as the datasheet numbers them)
+#   set_io  <port> <x> <y>    any pad of the IO ring, by its IOB coordinates
+
+set_clk clk W0
+# The board's LED.
+set_io  LED GPIO16
+# The oscillator's enable.
+set_io  clk_en 0 25

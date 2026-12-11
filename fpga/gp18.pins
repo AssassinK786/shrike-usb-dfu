@@ -1,0 +1,6 @@
+set_clk clk W0
+set_io  clk_en  0 25
+set_io  f3      GPIO3
+set_io  f5      GPIO5
+set_io  LED     GPIO16
+set_io a18 GPIO18

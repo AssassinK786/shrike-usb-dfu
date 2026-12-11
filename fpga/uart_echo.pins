@@ -1,0 +1,8 @@
+# Shrike Lite: UART echo on both bridged ports, CDC1 RX rerouted to FPGA GPIO3 -> RP GPIO2 (default CDC1_RX_PIN=2).
+set_clk clk W0
+set_io  clk_en  0 25
+set_io  rx0     GPIO6    # RP2040 GPIO0 (uart0 TX) -> FPGA input
+set_io  tx0     GPIO4    # FPGA output -> RP2040 GPIO1 (uart0 RX)
+set_io  rx1     GPIO17   # RP2040 GPIO15 (PIO TX) -> FPGA input
+set_io  tx1     GPIO3    # FPGA output -> RP2040 GPIO2 (PIO RX); old GPIO18 -> RP14 never drove: see uart_echo_gpio18.pins
+set_io  LED     GPIO16
