@@ -2,7 +2,7 @@
 # from the COUNTER_PROBE build (CP_NO_NRESET) and a 64+ byte echo on CDC1 (and CDC0 as control).
 # usage: echo1.py image N tag [nbytes]
 import re as _re,subprocess,glob,serial,time,sys,re,os
-DFU='/home/fpga/tools/dfu-util/bin/dfu-util'
+DFU=os.path.expanduser('~/tools/dfu-util/bin/dfu-util')
 img,N,tag=sys.argv[1],int(sys.argv[2]),sys.argv[3]; NB=int(sys.argv[4]) if len(sys.argv)>4 else 64
 def port(n): 
     p=[x for x in glob.glob('/dev/serial/by-id/*if0%d'%(2*n)) if 'FTDI' not in x]; return p[0]

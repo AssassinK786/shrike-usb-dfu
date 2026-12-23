@@ -1,5 +1,6 @@
+import os
 import serial, sys, time, base64
-def open_(port='/home/fpga/ttyCOM3'):
+def open_(port=os.path.expanduser('~/ttyCOM3')):
     s = serial.Serial(port, 115200, timeout=1)
     return s
 def raw(s):

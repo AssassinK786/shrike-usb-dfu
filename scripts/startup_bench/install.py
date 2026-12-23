@@ -1,3 +1,4 @@
+import os
 # Install a UF2: BOOTSEL via stage-5 `boot` command or a 1200-baud touch on CDC0 (our firmware), Windows copy, usbipd re-attach.
 # usage: install.py file.uf2 [stage5|ours]
 import serial,glob,subprocess,time,sys
@@ -9,7 +10,7 @@ if mode=='stage5':
 else:
     s=serial.Serial(p,1200); time.sleep(0.3); s.close()
 time.sleep(6)
-r=subprocess.run(['timeout','60','/home/fpga/fpga-projects/shrike-usb-dfu/scripts/win_install.sh',uf2],capture_output=True,text=True); print(r.stdout.strip(),r.stderr.strip()[:200])
+r=subprocess.run(['timeout','60',os.path.expanduser('~/fpga-projects/shrike-usb-dfu/scripts/win_install.sh'),uf2],capture_output=True,text=True); print(r.stdout.strip(),r.stderr.strip()[:200])
 time.sleep(8)
 for i in range(12):
     if ports(): break

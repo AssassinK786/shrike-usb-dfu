@@ -1,5 +1,6 @@
+import os
 import subprocess,glob,serial,time,sys,re,collections
-DFU='/home/fpga/tools/dfu-util/bin/dfu-util'
+DFU=os.path.expanduser('~/tools/dfu-util/bin/dfu-util')
 img=sys.argv[1]; N=int(sys.argv[2]); tag=sys.argv[3]
 res=[]
 var=int(sys.argv[4]) if len(sys.argv)>4 else 0

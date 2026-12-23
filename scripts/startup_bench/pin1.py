@@ -1,8 +1,9 @@
+import os
 # GPIO17/18 retest, PIN_PROBE build: per load, report edges/high% on RP GPIO1 (FPGA GPIO4), GPIO14 (FPGA GPIO18),
 # GPIO15 (FPGA GPIO17) with pull-down (PD), pull-up (PU), none (NP); g2/g3 = fabric-running indicator (FPGA GPIO3/5).
 # usage: pin1.py image N tag
 import subprocess,glob,serial,time,sys,re
-DFU='/home/fpga/tools/dfu-util/bin/dfu-util'
+DFU=os.path.expanduser('~/tools/dfu-util/bin/dfu-util')
 img,N,tag=sys.argv[1],int(sys.argv[2]),sys.argv[3]
 def port0(): return [x for x in glob.glob('/dev/serial/by-id/*if00') if 'FTDI' not in x][0]
 last=None

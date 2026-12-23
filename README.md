@@ -34,8 +34,7 @@ a reboot (not reproduced in 24 further downloads).
 Bench-only build options: `-DTEST_ID_2E8A=ON` (reuse the 2e8a:000a id that an existing usbipd bind covers), `-DPIO_LOOPBACK_TEST=ON`, `-DPIN_PROBE=ON`.
 `scripts/win_install.sh` copies a UF2 to the BOOTSEL drive through Windows, so no button or admin rights are needed.
 
-Open issue (2026-12-09 21:10): with `fpga/diag_out.v` loaded (FPGA GPIO17 and GPIO18 both toggling), the `-DPIN_PROBE=ON` build sees no
-edges on RP2040 GPIO15/GPIO14, so FPGA -> RP2040 on these two nets is unproven (RP2040 -> FPGA GPIO17 works). Next experiments: a vendor-flow
-(Go Configure) design with an output on GPIO17/18, and an open-flow design with an explicit output enable on those pads.
+Resolved (2026-12-11): the FPGA GPIO18 -> RP GPIO14 net never drives (NOTES_gpio18.md), so CDC1 receive was rerouted to FPGA GPIO3 -> RP GPIO2
+(NOTES_cdc1_reroute.md, 64-byte echo 10/10 loads); RP2040 -> FPGA GPIO17 works. The fpga/diag_* designs were used for that search.
 The Shrike was left running its original shrike_rtos stage-5 firmware (`backup/original_stage5_lite_firmware.uf2`; official MicroPython
 is in `backup/official_micropython_lite.uf2`).

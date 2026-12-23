@@ -1,9 +1,10 @@
+import os
 import subprocess,glob,serial,time,re,sys
-P='/home/fpga/tools/picotool-build/picotool'
+P=os.path.expanduser('~/tools/picotool-build/picotool')
 ok=0; N=int(sys.argv[1])
 for k in range(N):
     subprocess.run([P,'reboot','-f','-u'],capture_output=True,text=True); time.sleep(4)
-    subprocess.run(['timeout','60','/home/fpga/fpga-projects/shrike-usb-dfu/scripts/win_install.sh','/home/fpga/fpga-projects/shrike-usb-dfu/build_cp/shrike-usb-dfu.uf2'],capture_output=True); time.sleep(8)
+    subprocess.run(['timeout','60',os.path.expanduser('~/fpga-projects/shrike-usb-dfu/scripts/win_install.sh'),os.path.expanduser('~/fpga-projects/shrike-usb-dfu/build_cp/shrike-usb-dfu.uf2')],capture_output=True); time.sleep(8)
     for i in range(10):
         subprocess.run('timeout 30 usbipd.exe attach --wsl --busid 4-1',shell=True,capture_output=True); time.sleep(3)
         if glob.glob('/dev/serial/by-id/*shrike*if00'): break
