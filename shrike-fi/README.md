@@ -24,9 +24,9 @@ Plug J1 **directly into a computer port**, then:
     dfu-util -d 1209:0001 -a 1 -D design.bin    # or: load the FPGA now (CRAM), see the limitation below
 
 Images are the 46,408-byte SLG47910 bitstreams from the open flow or the vendor tools.
-Because the FPGA starts a design only on the first load after power-up, **store with alt 0 and replug** to change the
-design; alt 1 (CRAM) only starts a design if it is the first load since power-up
-(see [Known limitation](#known-limitation-one-fpga-load-per-power-up-same-on-the-shrike-lite)).
+Alt 1 (CRAM) starts the new design at once, also when another design is already running: the loader resets the FPGA
+and uses the Renesas configuration handshake (see [Loading a new design without replugging](#loading-a-new-design-without-replugging)).
+Alt 0 additionally stores the image, which is loaded at every boot.
 
 ## Build and flash the firmware
     pio run -e shrike_fi            # native USB DFU firmware (default)
@@ -46,7 +46,7 @@ Use it when native USB is not available. Flash `shrike_fi_ser` as above, then
 `tools/fi_load.py [-p PORT] [--baud N] [--off MS] CMD` with `ping`, `info`, `load FILE`, `store FILE`, `boot`, `erase`.
 Opening the CH9102 port can reset the ESP32 (DTR/RTS wiring); the stored image is loaded again at boot.
 `tests/test_ser.sh` runs the protocol against a host simulation (`tests/ser_sim.c`).
-The one-load-per-power-up limitation applies equally: `store`, then replug.
+The same loader sequence is used, so loading a new design over a running one needs no replug.
 
 ## Troubleshooting
 - **No 1209:0001 device / "device descriptor request failed":** plug J1 (the native socket, not the UART one) directly
@@ -55,24 +55,20 @@ The one-load-per-power-up limitation applies equally: `store`, then replug.
 - **WSL:** USB devices are not visible until attached with `usbipd`: `usbipd attach --wsl --busid <id>` for
   1209:0001 (DFU) and, for flashing, the CH9102 serial device. Re-attach after each replug or reset.
 - **dfu-util needs permissions:** add a udev rule for 1209:0001 or run it with sudo.
-- **Design downloads fine but does not run:** the FPGA was already configured since power-up. Store with alt 0, unplug
-  all USB, replug.
+- **Design downloads but does not run / DFU error on download:** the console shows `load FAILED` with the CONFIG timing.
+  "never LOW" = the FPGA did not reset (check that nothing pulls the CONFIG pad, i.e. the S3's GPIO13, high); "never HIGH" =
+  the bitstream was not accepted. Replug once and retry; report it if it repeats.
 - **Native USB never enumerates after a custom build:** keep the ESP32-S3 USB-Serial/JTAG peripheral enabled (see above).
 - **Recovery:** hold BOOT while resetting (or use the CH9102 socket with esptool) to reflash the firmware.
 
-## Known limitation: one FPGA load per power-up (same on the Shrike Lite)
-The SLG47910 starts a design only on the **first** configuration after power-up. Later configurations while the board
-stays powered complete without error (DFU CRAM, the serial loader, a bit-banged stream, or an ESP32 restart with its
-boot load), but the new design does not run. This was checked with designs clocked from the internal oscillator and
-from the board's 50 MHz oscillator (`fpga/blink_ext.v`, X1 on FPGA GPIO2; it blinks after a cold start).
-The board cannot switch the FPGA supplies from firmware (core LDO enable tied to its input, VDDIO on 3V3; ESP GPIO8/9
-only reach the FPGA's EN/PWR pins), and holding EN/PWR low does not clear it. Only removing USB power does.
-
-**How to change the design:** store it with DFU alt 0 (or `fi_load.py store`), unplug both USB cables for a few seconds,
-plug back in; the boot load starts it. Question to the board maker: vicharak-in/shrike#144.
-
-## Pins (from the board schematic)
-FPGA EN = ESP GPIO8/9 (EN and PWR, driven together), config SPI SS 10, SCK 12, MOSI 11, MISO 13, FPGA LED = FPGA GPIO16,
-ESP status LED = GPIO21, native USB = GPIO19/20.
-
-Licence: as the rest of the repository (Apache-2.0 OR MIT), see `NOTICE`.
+## Loading a new design without replugging
+Earlier firmware started a design only on the first load after power-up. The cause was the load sequence. The loader now
+follows the Renesas ForgeFPGA Configuration Guide, section 7.1 (Figure 26), with three details that mattered on this board:
+- the load is bit-banged on plain GPIO (no SPI peripheral), MSB first;
+- the CONFIG pad (SPI_SO, FPGA GPIO6 = ESP32-S3 GPIO13) is a plain input **without the internal pull-up**: with the pull-up
+  on, the FPGA no longer reset on later loads;
+- PWR goes low first, EN 20 ms later, both stay low for 300 ms, then the loader waits for CONFIG low, 3 ms, SS pulse 3 us,
+  streams, clocks until CONFIG is high, raises SS and releases SS/SCK/MOSI/CONFIG to floating inputs.
+The sequence is shared with the Shrike Lite firmware (`../src/slg47910.c`). Research build before the merge: four warm loads in a
+row on a Shrike-Fi (fast, slow, fast, slow blink) all ran. The old SPI2 sequence is kept for comparison (`pio run -e shrike_fi_legacy`).
+Details and measurements: `../docs/warm_reload_findings.md`.

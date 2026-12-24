@@ -22,15 +22,47 @@ static void make_good(void)
 }
 
 // --- fake port: records the sequence ---
-static char log_[256]; static int logn; static size_t sent; static uint8_t sent_buf[SLG_IMAGE_SIZE + 16];
+static char log_[256]; static int logn;
+#ifdef SLG_LEGACY_LOAD
+static size_t sent; static uint8_t sent_buf[SLG_IMAGE_SIZE + 16];
 static int nwrites; static bool fail_spi;
+#endif
 static void lg(const char *s) { logn += snprintf(log_ + logn, sizeof log_ - logn, "%s", s); }
+#ifdef SLG_LEGACY_LOAD
 static void f_pins(bool e, bool p, bool s) { char b[8]; snprintf(b, sizeof b, "%d%d%d,", e, p, s); lg(b); }
 static void f_delay(uint32_t us) { char b[16]; snprintf(b, sizeof b, "d%u,", (unsigned)(us / 1000)); lg(b); }
 static bool f_begin(void) { lg("B,"); return true; }
 static bool f_write(const uint8_t *d, size_t n) { lg("W,"); nwrites++; if (fail_spi) return false; memcpy(sent_buf + sent, d, n); sent += n; return true; }
 static void f_end(void) { lg("E,"); }
-static const slg_port_t port = {f_pins, f_delay, f_begin, f_write, f_end};
+#endif
+#ifdef SLG_LEGACY_LOAD
+static const slg_port_t port = {f_pins, f_delay, f_begin, f_write, f_end, NULL};
+#endif
+
+// --- fake bit-bang port for the common sequence: models CONFIG (LOW after reset until the stream is complete) ---
+static uint32_t clock_us; static int cfg_mode;   // 0 normal, 1 never LOW, 2 never HIGH
+static bool in_reset, pwr, en; static size_t bits; static uint8_t bb_buf[SLG_IMAGE_SIZE + 64];
+static bool cfg;                                  // CONFIG level
+static bool released;
+static void b_log(const char *s) { lg(s); }
+static void b_drive(slg_pin_t p, bool v)
+{
+    static const char *n[] = {"SS", "SCK", "MOSI", "EN", "PWR"};
+    char b[16]; snprintf(b, sizeof b, "%s%d,", n[p], v); b_log(b);
+    if (p == SLG_PIN_EN) en = v;
+    if (p == SLG_PIN_PWR) pwr = v;
+    if (!en || !pwr) { cfg = true; in_reset = true; }   // design running: CONFIG HIGH until reset
+    if (en && pwr && in_reset) { in_reset = false; cfg = cfg_mode == 1; }   // after the rise CONFIG is driven LOW
+}
+static void b_cfg_in(void) { b_log("CI,"); cfg = true; }
+static bool b_cfg_level(void) { clock_us++; return cfg; }
+static void b_clock(bool m) { if (bits / 8 < sizeof bb_buf) { bb_buf[bits / 8] = (uint8_t)((bb_buf[bits / 8] << 1) | m); } bits++; clock_us += 3;
+    if (bits == (size_t)SLG_IMAGE_SIZE * 8 && cfg_mode != 2) cfg = true; }
+static void b_release(void) { b_log("REL,"); released = true; }
+static void b_delay(uint32_t us) { char b[16]; snprintf(b, sizeof b, "d%u,", (unsigned)us); b_log(b); clock_us += us; }
+static uint32_t b_now(void) { return clock_us; }
+static const slg_bb_port_t bbp = {b_drive, b_cfg_in, b_cfg_level, b_clock, b_release, b_delay, b_now};
+static const slg_port_t bport = {NULL, NULL, NULL, NULL, NULL, &bbp};
 
 static void test_validate(void)
 {
@@ -47,16 +79,41 @@ static void test_validate(void)
 
 static void test_sequence(void)
 {
-    make_good(); logn = 0; log_[0] = 0; sent = 0; nwrites = 0; fail_spi = false;
+    make_good();
+#ifdef SLG_LEGACY_LOAD
+    logn = 0; log_[0] = 0; sent = 0; nwrites = 0; fail_spi = false;
     CHECK(slg_configure(&port, good, sizeof good));
     CHECK(strcmp(log_, "000,d100,110,d100,000,d100,110,d100,111,d2,110,B,W,111,E,d100,") == 0);
     CHECK(nwrites == 1 && sent == SLG_IMAGE_SIZE && memcmp(sent_buf, good, sent) == 0);
-    // bad image: nothing touches the port
     logn = 0; log_[0] = 0; good[0] = 5;
     CHECK(!slg_configure(&port, good, sizeof good) && log_[0] == 0);
     good[0] = 0; fail_spi = true;
     CHECK(!slg_configure(&port, good, sizeof good));
     fail_spi = false;
+    return;
+#endif
+    // common sequence, as proven on both boards
+    for (size_t i = SLG_HEAD_LEN; i < 3000; i++) good[i] = (uint8_t)(i * 5 + 1);
+    logn = 0; log_[0] = 0; bits = 0; cfg_mode = 0; in_reset = false; en = pwr = true; cfg = true; released = false; memset(bb_buf, 0, sizeof bb_buf);
+    CHECK(slg_configure(&bport, good, sizeof good));
+    CHECK(strncmp(log_, "CI,SS0,SCK0,MOSI0,PWR0,d20000,EN0,d300000,EN1,PWR1,d3000,SS1,d3,SS0,d25,SS1,REL,d1000,", 200) == 0);
+    CHECK(bits == (size_t)SLG_IMAGE_SIZE * 8 && memcmp(bb_buf, good, SLG_IMAGE_SIZE) == 0);   // MSB first, every byte
+    CHECK(released && slg_last_info()->err == SLG_E_OK && slg_last_info()->extra_clocks == 0 && slg_last_info()->config_high);
+    // a second load without power removal runs the same sequence
+    logn = 0; log_[0] = 0; bits = 0; memset(bb_buf, 0, sizeof bb_buf);
+    CHECK(slg_configure(&bport, good, sizeof good) && bits == (size_t)SLG_IMAGE_SIZE * 8 && memcmp(bb_buf, good, SLG_IMAGE_SIZE) == 0);
+    // CONFIG never LOW: error, pins released, nothing streamed
+    logn = 0; log_[0] = 0; bits = 0; cfg_mode = 1; released = false;
+    CHECK(!slg_configure(&bport, good, sizeof good) && slg_last_info()->err == SLG_E_CONFIG_NEVER_LOW && released && bits == 0);
+    // CONFIG never HIGH: extra clocks until the 10 ms limit, error, SS high, released
+    logn = 0; log_[0] = 0; bits = 0; cfg_mode = 2; released = false;
+    CHECK(!slg_configure(&bport, good, sizeof good) && slg_last_info()->err == SLG_E_CONFIG_NEVER_HIGH && released && slg_last_info()->extra_clocks > 0);
+    cfg_mode = 0;
+    // bad image / no port: nothing touches the port
+    logn = 0; log_[0] = 0; good[0] = 5;
+    CHECK(!slg_configure(&bport, good, sizeof good) && log_[0] == 0 && slg_last_info()->err == SLG_E_IMAGE);
+    good[0] = 0;
+    CHECK(!slg_configure(NULL, good, sizeof good) && slg_last_info()->err == SLG_E_NO_PORT);
 }
 
 static void test_store(void)

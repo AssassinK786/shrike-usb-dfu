@@ -22,6 +22,75 @@ slg_check_t slg_validate(const uint8_t *img, size_t len)
     return SLG_OK;
 }
 
+static slg_info_t info;
+const slg_info_t *slg_last_info(void) { return &info; }
+
+// Timings (us). PWR goes low first, EN 20 ms later, both stay low 300 ms: proven on the Shrike-Lite and Shrike-Fi
+// (the Fi failed its second load with EN+PWR low together for 100 ms).
+#define T_PWR_TO_EN_US   20000u
+#define T_RESET_LOW_US   300000u
+#define T_CONFIG_LOW_US  5000u    // CONFIG must go LOW this soon after the rise (observed: 1-2 us)
+#define T_BEFORE_SS_US   3000u    // Fig. 26: wait 3 ms
+#define T_SS_HIGH_US     3u       // TS_SSN_H typ 3 us
+#define T_SETTLE_US      25u
+#define T_CONFIG_HIGH_US 10000u   // postamble limit
+#define T_END_US         1000u
+
+static bool wait_config(const slg_bb_port_t *b, bool level, uint32_t limit_us, int *waited_us)
+{
+    uint32_t t0 = b->now_us();
+    for (;;) {
+        uint32_t d = b->now_us() - t0;
+        if (b->config_level() == level) { *waited_us = (int)d; return true; }
+        if (d > limit_us) { *waited_us = -1; return false; }
+    }
+}
+
+static bool slg_configure_bb(const slg_bb_port_t *b, const uint8_t *img, size_t len)
+{
+    info = (slg_info_t){SLG_E_OK, -1, 0, false};
+    // All pins are idle (floating) when we get here; CONFIG first so the pad never gets a pull.
+    b->config_input();
+    b->drive(SLG_PIN_SS, false); b->drive(SLG_PIN_SCK, false); b->drive(SLG_PIN_MOSI, false);  // SS low selects configuration
+    b->drive(SLG_PIN_PWR, false);
+    b->delay_us(T_PWR_TO_EN_US);
+    b->drive(SLG_PIN_EN, false);
+    b->delay_us(T_RESET_LOW_US);
+    b->drive(SLG_PIN_EN, true); b->drive(SLG_PIN_PWR, true);
+    int w;
+    if (!wait_config(b, false, T_CONFIG_LOW_US, &w)) {
+        info.err = SLG_E_CONFIG_NEVER_LOW;
+        b->release();
+        return false;
+    }
+    info.config_low_us = w;
+    b->delay_us(T_BEFORE_SS_US);
+    b->drive(SLG_PIN_SS, true); b->delay_us(T_SS_HIGH_US); b->drive(SLG_PIN_SS, false);
+    b->delay_us(T_SETTLE_US);
+    for (size_t i = 0; i < len; i++)
+        for (int k = 7; k >= 0; k--) b->clock_bit((img[i] >> k) & 1);
+    // Postamble: keep clocking zeros until CONFIG reports done (HIGH).
+    bool hi = b->config_level();
+    uint32_t t0 = b->now_us();
+    while (!hi && (uint32_t)(b->now_us() - t0) < T_CONFIG_HIGH_US) {
+        for (int k = 0; k < 8; k++) b->clock_bit(false);
+        info.extra_clocks += 8;
+        hi = b->config_level();
+    }
+    info.config_high = hi;
+    b->drive(SLG_PIN_SS, true);   // SS high only now (Fig. 26: when CONFIG is HIGH)
+    b->release();
+    b->delay_us(T_END_US);
+    if (!hi) info.err = SLG_E_CONFIG_NEVER_HIGH;
+    return hi;
+}
+
+volatile unsigned slg_off_ms_rt;  // bench (OFF_RT builds): runtime EN/PWR-low time in ms (0 = default), set via CDC0 baud 10000+ms
+volatile unsigned slg_variant;  // bench (COUNTER_PROBE builds): 1 SPI pins driven during power-up, 2 reset twice,
+                                // 4 vendor-style pin state afterwards, 8 +500 ms with SS low (ShrikeFlash),
+                                // 16 SPI frames after the image (stage5 style), 32 off time 500 ms, 64 on time 500 ms, 128 single reset (legacy)
+
+#ifdef SLG_LEGACY_LOAD
 #ifndef SLG_OFF_US
 #define SLG_OFF_US 100000
 #endif
@@ -31,11 +100,7 @@ slg_check_t slg_validate(const uint8_t *img, size_t len)
 #ifndef SLG_SETTLE_US  // bench: time with EN/PWR high and SS low before the SS pulse (MicroPython 100 ms, ShrikeFlash 500+ ms)
 #define SLG_SETTLE_US 100000
 #endif
-volatile unsigned slg_off_ms_rt;  // bench (OFF_RT builds): runtime EN/PWR-low time in ms (0 = default), set via CDC0 baud 10000+ms
-volatile unsigned slg_variant;  // bench (COUNTER_PROBE builds): 1 SPI pins driven during power-up, 2 reset twice,
-                                // 4 vendor-style pin state afterwards, 8 +500 ms with SS low (ShrikeFlash),
-                                // 16 SPI frames after the image (stage5 style), 32 off time 500 ms, 64 on time 500 ms, 128 single reset (legacy)
-bool slg_configure(const slg_port_t *p, const uint8_t *img, size_t len)
+static bool slg_configure_legacy(const slg_port_t *p, const uint8_t *img, size_t len)
 {
     if (slg_validate(img, len) != SLG_OK) return false;
     unsigned off_us = SLG_OFF_US, settle_us = SLG_SETTLE_US;
@@ -85,4 +150,20 @@ bool slg_configure(const slg_port_t *p, const uint8_t *img, size_t len)
     p->spi_end();
     p->delay_us(100000);
     return ok;
+}
+#endif  // SLG_LEGACY_LOAD
+
+bool slg_configure(const slg_port_t *p, const uint8_t *img, size_t len)
+{
+    if (slg_validate(img, len) != SLG_OK) { info = (slg_info_t){SLG_E_IMAGE, -1, 0, false}; return false; }
+#ifdef SLG_LEGACY_LOAD
+    if (!p->set_pins && p->bb) return slg_configure_bb(p->bb, img, len);   // port without legacy ops
+    info = (slg_info_t){SLG_E_OK, -1, 0, false};
+    bool ok = slg_configure_legacy(p, img, len);
+    if (!ok) info.err = SLG_E_PORT;
+    return ok;
+#else
+    if (!p || !p->bb) { info = (slg_info_t){SLG_E_NO_PORT, -1, 0, false}; return false; }
+    return slg_configure_bb(p->bb, img, len);
+#endif
 }

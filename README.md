@@ -26,12 +26,25 @@ Wrong preamble/sync/trailer or size > 46,408 fails during the download (dfu-util
 end, but dfu-util 0.11 prints `dfuERROR` and still exits 0 for manifest-phase errors; check the printed state or read back.
 Tests: `tests/run.sh [images...]` (host), `scripts/board_test.sh` (board).
 
-## Known limitation: one FPGA load per power-up (Lite and Fi)
-The SLG47910 drives its GPIO output pins only after the **first** configuration following power-up. A later load while
-the board stays powered (DFU alt 1 `CRAM`, or any other loader) completes without error, but the output pins stay frozen.
-The board's EN/PWR lines are sleep/reset inputs of the SLG47910, not a supply switch, so the firmware can't power-cycle it.
-To change the design: store it with DFU alt 0 (`Flash`), then unplug and replug USB; the boot load starts it.
-Same on the Shrike-Fi (see `shrike-fi/README.md`). Question to the board maker: vicharak-in/shrike#144.
+## Loading a new design without replugging (Lite and Fi)
+Earlier versions started a design only on the first load after power-up; a later load (DFU alt 1 `CRAM`, or any other
+loader) completed without error but the design did not run. That was the loader sequence, not the hardware. The loader
+(`src/slg47910.c`, shared by both boards) now follows the Renesas ForgeFPGA Configuration Guide, section 7.1 (Figure 26),
+and watches the CONFIG signal on the SPI_SO pad (FPGA GPIO6, MISO):
+1. SS, SCK, MOSI low; the CONFIG pad is a plain input **without pull-up**.
+2. PWR low, 20 ms, EN low, both low for 300 ms, then EN and PWR high.
+3. Wait for CONFIG to go **low** (within 5 ms; it takes a few microseconds). If it does not, the load fails (the chip was not reset).
+4. Wait 3 ms, SS high for 3 us, SS low.
+5. Stream the image, bit-banged on plain GPIO, MSB first, SPI mode 0.
+6. Clock zeros until CONFIG goes **high** (up to 10 ms; normally no extra clock is needed). If it does not, the load fails.
+7. SS high, then SS/SCK/MOSI/CONFIG are released to floating inputs.
+
+A failed load shows as a DFU error. `fpga_configure()` logs the CONFIG timing on the Fi console.
+The previous SPI-peripheral sequence is still in the tree for comparison only (`-DSLG_LEGACY_LOAD`, cmake option or
+build flag; PlatformIO env `shrike_fi_legacy`); it needs a power-up for every new design.
+Board-tested with this firmware: Lite (RP2040, DFU alt 1) and Fi (ESP32-S3, DFU alt 1) each took three warm loads in a row
+(slow blink, fast blink, slow blink) without unplugging; the FPGA LED changed as expected after every load. On the Fi the
+CONFIG pin went low 1-2 us after the reset and high right after the bitstream, with no extra clocks.
 
 ## Bench status (2026-12-09)
 Tested on a Shrike Lite via usbipd-win (dfu-util 0.11-dev built from source, picotool 2.3.1, both under ~/tools):

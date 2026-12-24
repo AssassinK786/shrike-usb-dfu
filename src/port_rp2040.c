@@ -25,13 +25,14 @@ static void out(unsigned pin, bool v)
 }
 #endif
 
+static void delay_us0(uint32_t us) { sleep_us(us); }
+#ifdef SLG_LEGACY_LOAD
 static void set_pins(bool en, bool pwr, bool ss)
 {
     out(BOARD_FPGA_EN_PIN, en);
     out(BOARD_FPGA_PWR_PIN, pwr);
     out(BOARD_SPI_SS_PIN, ss);
 }
-static void delay_us(uint32_t us) { sleep_us(us); }
 static bool spi_begin(void)
 {
     spi_init(BOARD_SPI, SLG_SPI_HZ);
@@ -62,7 +63,41 @@ static void spi_end(void)
     gpio_put(BOARD_SPI_MOSI_PIN, 0); gpio_set_dir(BOARD_SPI_MOSI_PIN, GPIO_OUT);
 #endif
 }
-static const slg_port_t port = {set_pins, delay_us, spi_begin, spi_write, spi_end};
+
+#endif
+// Common load sequence (slg47910.c): plain GPIO bit-bang, CONFIG (MISO pad) a plain input without pull.
+static void bb_drive(slg_pin_t pin, bool v)
+{
+    static const uint8_t pins[] = {
+        [SLG_PIN_SS] = BOARD_SPI_SS_PIN, [SLG_PIN_SCK] = BOARD_SPI_SCK_PIN, [SLG_PIN_MOSI] = BOARD_SPI_MOSI_PIN,
+        [SLG_PIN_EN] = BOARD_FPGA_EN_PIN, [SLG_PIN_PWR] = BOARD_FPGA_PWR_PIN};
+    out(pins[pin], v);
+}
+static void float_in(unsigned pin)
+{
+    gpio_init(pin);   // SIO, input, output latch 0
+    gpio_disable_pulls(pin);
+}
+static void bb_config_input(void) { float_in(BOARD_SPI_MISO_PIN); }
+static bool bb_config_level(void) { return gpio_get(BOARD_SPI_MISO_PIN); }
+static void bb_clock_bit(bool mosi)   // ~330 kHz, the timing of the board-tested handshake program
+{
+    gpio_put(BOARD_SPI_MOSI_PIN, mosi); sleep_us(1);
+    gpio_put(BOARD_SPI_SCK_PIN, 1); sleep_us(1);
+    gpio_put(BOARD_SPI_SCK_PIN, 0); sleep_us(1);
+}
+static void bb_release(void)
+{
+    float_in(BOARD_SPI_SCK_PIN); float_in(BOARD_SPI_MOSI_PIN); float_in(BOARD_SPI_SS_PIN); float_in(BOARD_SPI_MISO_PIN);
+}
+static uint32_t bb_now_us(void) { return time_us_32(); }
+static const slg_bb_port_t bb_port = {bb_drive, bb_config_input, bb_config_level, bb_clock_bit, bb_release, delay_us0, bb_now_us};
+
+#ifdef SLG_LEGACY_LOAD
+static const slg_port_t port = {set_pins, delay_us0, spi_begin, spi_write, spi_end, &bb_port};
+#else
+static const slg_port_t port = {NULL, NULL, NULL, NULL, NULL, &bb_port};
+#endif
 
 void fpga_init(void)
 {
