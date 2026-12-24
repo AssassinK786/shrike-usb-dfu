@@ -29,7 +29,7 @@ Images are the 46,408-byte SLG47910 bitstreams from the open flow or the vendor 
 Opening the CH9102 port resets the ESP32 (DTR/RTS wiring); the stored image is loaded again at boot.
 `tests/test_ser.sh` runs the protocol against a host simulation (`tests/ser_sim.c`).
 
-## Known limitation: one FPGA load per power-up
+## Known limitation: one FPGA load per power-up (same on the Shrike Lite)
 The SLG47910 starts a design only on the **first** configuration after power-up. Later configurations while the board
 stays powered complete without error (DFU CRAM, the serial loader, a bit-banged stream, or an ESP32 restart with its
 boot load), but the new design does not run. This was checked with designs clocked from the internal oscillator and

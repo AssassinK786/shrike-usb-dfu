@@ -26,6 +26,13 @@ Wrong preamble/sync/trailer or size > 46,408 fails during the download (dfu-util
 end, but dfu-util 0.11 prints `dfuERROR` and still exits 0 for manifest-phase errors; check the printed state or read back.
 Tests: `tests/run.sh [images...]` (host), `scripts/board_test.sh` (board).
 
+## Known limitation: one FPGA load per power-up (Lite and Fi)
+The SLG47910 drives its GPIO output pins only after the **first** configuration following power-up. A later load while
+the board stays powered (DFU alt 1 `CRAM`, or any other loader) completes without error, but the output pins stay frozen.
+The board's EN/PWR lines are sleep/reset inputs of the SLG47910, not a supply switch, so the firmware can't power-cycle it.
+To change the design: store it with DFU alt 0 (`Flash`), then unplug and replug USB; the boot load starts it.
+Same on the Shrike-Fi (see `shrike-fi/README.md`). Question to the board maker: vicharak-in/shrike#144.
+
 ## Bench status (2026-12-09)
 Tested on a Shrike Lite via usbipd-win (dfu-util 0.11-dev built from source, picotool 2.3.1, both under ~/tools):
 `dfu-util -a 1`/`-a 0` downloads of blink/uart_echo OK (24/24 in a stress loop), upload equals input, image survives a reboot,
