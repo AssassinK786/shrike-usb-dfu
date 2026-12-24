@@ -1,0 +1,2 @@
+set_io  clk GPIO2
+set_io  LED GPIO16

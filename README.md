@@ -13,6 +13,8 @@ USB firmware for the Vicharak **Shrike Lite** (RP2040 + Renesas ForgeFPGA SLG479
 The FPGA's OTP is never programmed: only the SPI configuration image goes out. No MCU clock exists for the FPGA (internal 50 MHz oscillator).
 Design notes and pin tables: [DESIGN.md](DESIGN.md). USB id **1209:0001 is the pid.codes test PID**: get a real PID before releasing.
 
+- **Shrike-Fi (ESP32-S3):** see [`shrike-fi/`](shrike-fi/README.md) (native USB DFU + CDC, or a serial loader on the CH9102 port).
+
 ## Build
 `scripts/build.sh` (host unit tests, then pico-sdk 2.3.1 + TinyUSB 0.21.0 build -> `build/shrike-usb-dfu.uf2`).
 CMake options: `BOOT_FALLBACK` (default ON: reset to BOOTSEL if USB does not enumerate in 5 s; turn OFF for standalone use),
