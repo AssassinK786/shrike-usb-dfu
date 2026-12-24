@@ -31,7 +31,7 @@ wrong preamble/sync/trailer/oversize files fail with exit 74, short file reports
 CDC0 (FPGA GPIO6/GPIO4) echoes 1000 random bytes at 115200 through `fpga/uart_echo.v`, `picotool reboot -f -u` and a 1200-baud touch
 both reach BOOTSEL. CDC1 receive now via FPGA GPIO3 -> RP GPIO2 (2026-12-11, NOTES_cdc1_reroute.md: 64-byte echo 10/10 loads; 1 KB run pending). Earlier: CDC1 receive from FPGA GPIO18 (retested 2026-12-11 with reliable FPGA start-up: still 0/10, and the vendor image cannot drive GPIO17/18 either; see NOTES_gpio18.md). One unexplained failed download occurred right after
 a reboot (not reproduced in 24 further downloads).
-Bench-only build options: `-DTEST_ID_2E8A=ON` (reuse the 2e8a:000a id that an existing usbipd bind covers), `-DPIO_LOOPBACK_TEST=ON`, `-DPIN_PROBE=ON`.
+Bench-only build options: `-DTEST_ID_2E8A=ON` (reuse the 2e8a:000a id that an existing usbipd bind covers), `-DPIO_LOOPBACK_TEST=ON`, `-DPIN_PROBE=ON`, `-DCOUNTER_PROBE=ON`, `-DOFF_RT=ON` (runtime FPGA power-off time: set the CDC0 baud to 10000 + ms before a load, e.g. 13000 = 3000 ms, to measure the shortest EN/PWR-low time that still gives a clean reload).
 `scripts/win_install.sh` copies a UF2 to the BOOTSEL drive through Windows, so no button or admin rights are needed.
 
 Resolved (2026-12-11): the FPGA GPIO18 -> RP GPIO14 net never drives (NOTES_gpio18.md), so CDC1 receive was rerouted to FPGA GPIO3 -> RP GPIO2

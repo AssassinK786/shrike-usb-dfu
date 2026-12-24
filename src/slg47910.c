@@ -31,6 +31,7 @@ slg_check_t slg_validate(const uint8_t *img, size_t len)
 #ifndef SLG_SETTLE_US  // bench: time with EN/PWR high and SS low before the SS pulse (MicroPython 100 ms, ShrikeFlash 500+ ms)
 #define SLG_SETTLE_US 100000
 #endif
+volatile unsigned slg_off_ms_rt;  // bench (OFF_RT builds): runtime EN/PWR-low time in ms (0 = default), set via CDC0 baud 10000+ms
 volatile unsigned slg_variant;  // bench (COUNTER_PROBE builds): 1 SPI pins driven during power-up, 2 reset twice,
                                 // 4 vendor-style pin state afterwards, 8 +500 ms with SS low (ShrikeFlash),
                                 // 16 SPI frames after the image (stage5 style), 32 off time 500 ms, 64 on time 500 ms, 128 single reset (legacy)
@@ -39,6 +40,9 @@ bool slg_configure(const slg_port_t *p, const uint8_t *img, size_t len)
     if (slg_validate(img, len) != SLG_OK) return false;
     unsigned off_us = SLG_OFF_US, settle_us = SLG_SETTLE_US;
     int resets = SLG_RESETS;
+#ifdef OFF_RT
+    if (slg_off_ms_rt) off_us = slg_off_ms_rt * 1000u;
+#endif
 #ifdef COUNTER_PROBE
     unsigned v = slg_variant;
     if (v & 1) p->spi_begin();

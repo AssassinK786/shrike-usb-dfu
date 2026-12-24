@@ -184,6 +184,9 @@ void tud_cdc_line_coding_cb(uint8_t itf, cdc_line_coding_t const *coding)
 {
     if (itf >= UART_BRIDGE_COUNT) return;
     if (coding->bit_rate == BOOTSEL_MAGIC_BAUD) reset_usb_boot(0, 0);  // doesn't return
+#ifdef OFF_RT  // bench: CDC0 baud 10000+ms sets the EN/PWR-low time of the next FPGA load
+    if (itf == 0 && coding->bit_rate >= 10000 && coding->bit_rate <= 20000) { extern volatile unsigned slg_off_ms_rt; slg_off_ms_rt = coding->bit_rate - 10000; return; }
+#endif
 #ifdef COUNTER_PROBE  // bench: baud 7000+n on CDC0 selects loader variant n (see slg_variant)
     if (itf == 0 && coding->bit_rate >= 7000 && coding->bit_rate < 7256) { extern volatile unsigned slg_variant; slg_variant = coding->bit_rate - 7000; return; }
 #endif
