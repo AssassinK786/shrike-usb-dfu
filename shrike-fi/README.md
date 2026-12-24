@@ -14,20 +14,51 @@ Two firmware variants (PlatformIO envs):
 Both keep the ESP32-S3 USB-Serial/JTAG peripheral enabled (IDF default). Disabling it makes the native socket fail
 to enumerate ("device descriptor request failed").
 
-## Build and flash
-    pio run -e shrike_fi            # or -e shrike_fi_ser
-    esptool --chip esp32s3 --port /dev/ttyACM0 --baud 460800 write_flash 0x10000 .pio/build/shrike_fi/firmware.bin
-Flash only the application at 0x10000 (the board's bootloader and partition table stay); `/dev/ttyACM0` is the CH9102 port.
+## Quick start (native USB DFU, the default flow)
+The board has two USB-C sockets: one goes to the on-board CH9102 (UART), the other (J1) is the ESP32-S3's own USB.
+Plug J1 **directly into a computer port**, then:
 
-## Use (DFU, env `shrike_fi`)
-    dfu-util -d 1209:0001 -a 1 -D design.bin   # load the FPGA now (CRAM)
-    dfu-util -d 1209:0001 -a 0 -D design.bin   # store; loaded at every power-up
+    dfu-util -d 1209:0001 -l                    # shows alt 0 "Flash" and alt 1 "CRAM"
+    dfu-util -d 1209:0001 -a 0 -D design.bin    # store the image in flash
+    # unplug all USB cables for a few seconds, plug back in: the boot load starts the design
+    dfu-util -d 1209:0001 -a 1 -D design.bin    # or: load the FPGA now (CRAM), see the limitation below
+
 Images are the 46,408-byte SLG47910 bitstreams from the open flow or the vendor tools.
+Because the FPGA starts a design only on the first load after power-up, **store with alt 0 and replug** to change the
+design; alt 1 (CRAM) only starts a design if it is the first load since power-up
+(see [Known limitation](#known-limitation-one-fpga-load-per-power-up-same-on-the-shrike-lite)).
 
-## Use (serial, env `shrike_fi_ser`)
+## Build and flash the firmware
+    pio run -e shrike_fi            # native USB DFU firmware (default)
+    pio run -e shrike_fi_ser        # serial loader firmware (fallback)
+
+The first time (or to switch variants) flash over the CH9102 socket with esptool; afterwards DFU is all you need for designs.
+`/dev/ttyACM0` is the CH9102 port (on Windows a COM port):
+
+    esptool --chip esp32s3 --port /dev/ttyACM0 --baud 460800 write_flash 0x10000 .pio/build/shrike_fi/firmware.bin
+
+Flash only the application at 0x10000 (the board's bootloader and partition table stay). If the board carries no
+compatible bootloader/partition table, flash `.pio/build/<env>/firmware.factory.bin` at 0x0 instead.
+Unplug and replug after flashing; J1 then enumerates as 1209:0001.
+
+## Fallback: serial loader (env `shrike_fi_ser`, CH9102 socket)
+Use it when native USB is not available. Flash `shrike_fi_ser` as above, then
 `tools/fi_load.py [-p PORT] [--baud N] [--off MS] CMD` with `ping`, `info`, `load FILE`, `store FILE`, `boot`, `erase`.
-Opening the CH9102 port resets the ESP32 (DTR/RTS wiring); the stored image is loaded again at boot.
+Opening the CH9102 port can reset the ESP32 (DTR/RTS wiring); the stored image is loaded again at boot.
 `tests/test_ser.sh` runs the protocol against a host simulation (`tests/ser_sim.c`).
+The one-load-per-power-up limitation applies equally: `store`, then replug.
+
+## Troubleshooting
+- **No 1209:0001 device / "device descriptor request failed":** plug J1 (the native socket, not the UART one) directly
+  into a laptop or desktop port. A USB-C hub tested here did not pass the native USB data; the CH9102 socket worked through it.
+- **Wrong socket:** the CH9102 socket shows a serial port only; DFU needs the native one. Both have a USB-C shape.
+- **WSL:** USB devices are not visible until attached with `usbipd`: `usbipd attach --wsl --busid <id>` for
+  1209:0001 (DFU) and, for flashing, the CH9102 serial device. Re-attach after each replug or reset.
+- **dfu-util needs permissions:** add a udev rule for 1209:0001 or run it with sudo.
+- **Design downloads fine but does not run:** the FPGA was already configured since power-up. Store with alt 0, unplug
+  all USB, replug.
+- **Native USB never enumerates after a custom build:** keep the ESP32-S3 USB-Serial/JTAG peripheral enabled (see above).
+- **Recovery:** hold BOOT while resetting (or use the CH9102 socket with esptool) to reflash the firmware.
 
 ## Known limitation: one FPGA load per power-up (same on the Shrike Lite)
 The SLG47910 starts a design only on the **first** configuration after power-up. Later configurations while the board
