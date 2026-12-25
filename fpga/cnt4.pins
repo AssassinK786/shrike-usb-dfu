@@ -1,5 +1,5 @@
-set_clk clk W0
-set_io  clk_en  0 25
+set_io  clk W0
+set_io  clk_en OSC_CTRL_EN
 set_io  c0      GPIO3
 set_io  c1      GPIO4
 set_io  c2      GPIO5

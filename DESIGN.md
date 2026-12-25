@@ -10,8 +10,8 @@ Same idea as zapta/pico2-ice-usb-dfu (MIT OR Apache-2.0; parts adapted, see NOTI
   GPIO2 SCK->FPGA GPIO3, GPIO1 SS->GPIO4, GPIO3 MOSI->GPIO5, GPIO0 MISO<-GPIO6. After configuration these four
   are ordinary FPGA pads. Two more nets, RP GPIO15 <-> FPGA GPIO17 and RP GPIO14 <-> FPGA GPIO18 (0-ohm links, fitted by default).
 - LEDs, active high: MCU GPIO4, FPGA GPIO16.
-- Clock: **no MCU clock reaches the FPGA**. It uses its internal 50 MHz oscillator (pin-file `set_clk clk W0`,
-  and the design must drive the oscillator-enable pad `0 25` high). Nothing to provide.
+- Clock: **no MCU clock reaches the FPGA**. It uses its internal 50 MHz oscillator (pin-file `set_io clk W0`,
+  and the design must drive the oscillator-enable pad (`set_io clk_en OSC_CTRL_EN`) high). Nothing to provide.
 - Done/status: **none** known (no DONE pin on the board; FPGA GPIO6 "SPI_SO/CONFIG" is not documented as status).
   So configuration success cannot be read back. We validate the image before sending and report SPI errors only.
 - Flash: W25Q32 per docs (4 MB); the Arduino/PlatformIO `pico` build assumes 2 MB, so we only use the top 64 KB of the first 2 MB.
